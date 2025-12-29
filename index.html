@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini MovieAI Recommender</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .glass {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .movie-card:hover { transform: translateY(-5px); }
+        .movie-card { transition: all 0.3s ease; }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        
+        .btn-gradient-purple {
+            background: linear-gradient(135deg, #8b5cf6 0%, #d946ef 100%);
+        }
+        .btn-gradient-teal {
+            background: linear-gradient(135deg, #10b981 0%, #14b8a6 100%);
+        }
+        
+        .tab-active {
+            background-color: #4f46e5; /* indigo-600 */
+            color: white;
+            box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.3);
+        }
+        .tab-inactive {
+            background-color: #1e293b; /* slate-800 */
+            color: #94a3b8; /* slate-400 */
+            border: 1px solid #334155; /* slate-700 */
+        }
+        .tab-inactive:hover {
+            background-color: #334155;
+            color: white;
+        }
+
+        /* Image transitions */
+        .poster-img {
+            transition: opacity 0.5s ease-in-out;
+            opacity: 0;
+        }
+        .poster-loaded {
+            opacity: 1;
+        }
+        .img-placeholder-bg {
+            background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="p-6 border-b border-slate-800 bg-slate-950/50 sticky top-0 z-50 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-brain text-3xl text-indigo-500"></i>
+                <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400">
+                    Gemini MovieAI
+                </h1>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto px-4 py-8 max-w-7xl">
+        
+        <!-- Search Section -->
+        <div class="max-w-3xl mx-auto text-center mb-12">
+            
+            <!-- Mode Tabs -->
+            <div class="flex flex-wrap justify-center gap-4 mb-8">
+                <button onclick="switchTab('movie')" id="tabMovie" class="tab-active px-6 py-2 rounded-full font-semibold transition-all">
+                    <i class="fa-solid fa-film mr-2"></i> By Movie
+                </button>
+                <button onclick="switchTab('actor')" id="tabActor" class="tab-inactive px-6 py-2 rounded-full font-semibold transition-all">
+                    <i class="fa-solid fa-user-tie mr-2"></i> By Actor
+                </button>
+                <button onclick="switchTab('mood')" id="tabMood" class="tab-inactive px-6 py-2 rounded-full font-semibold transition-all">
+                    <i class="fa-solid fa-face-smile-beam mr-2"></i> By Mood
+                </button>
+            </div>
+
+            <h2 class="text-4xl md:text-5xl font-bold mb-6" id="mainHeading">What did you watch?</h2>
+            <p class="text-slate-400 mb-8 text-lg" id="mainSub">Powered by Google Gemini. Handles typos, understands context.</p>
+            
+            <!-- Movie Search Input Mode -->
+            <div id="movieSearchSection" class="relative group animate-fade-in block">
+                <div class="absolute -inset-1 bg-gradient-to-r from-indigo-500 to-purple-500 rounded-xl blur opacity-25 group-hover:opacity-50 transition duration-200"></div>
+                <div class="relative flex bg-slate-800 rounded-xl overflow-hidden border border-slate-700 shadow-2xl">
+                    <input type="text" id="searchInput" 
+                           class="w-full bg-transparent p-4 text-lg outline-none text-white placeholder-slate-500"
+                           placeholder="e.g. that movie with the blue aliens"
+                           onkeypress="handleEnter(event)">
+                    <button onclick="processSearch()" 
+                            class="bg-indigo-600 hover:bg-indigo-700 px-8 text-white font-semibold transition-colors flex items-center gap-2">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span>Ask AI</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Actor Search Input Mode -->
+            <div id="actorSearchSection" class="relative group animate-fade-in hidden">
+                <div class="absolute -inset-1 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-xl blur opacity-25 group-hover:opacity-50 transition duration-200"></div>
+                <div class="relative flex bg-slate-800 rounded-xl overflow-hidden border border-slate-700 shadow-2xl">
+                    <input type="text" id="actorInput" 
+                           class="w-full bg-transparent p-4 text-lg outline-none text-white placeholder-slate-500"
+                           placeholder="e.g. Robert Downey Jr., Shah Rukh Khan..."
+                           onkeypress="handleEnter(event)">
+                    <button onclick="processActorSearch()" 
+                            class="bg-blue-600 hover:bg-blue-700 px-8 text-white font-semibold transition-colors flex items-center gap-2">
+                        <i class="fa-solid fa-user-astronaut"></i>
+                        <span>Find Hits</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mood Search Input Mode -->
+            <div id="moodSearchSection" class="hidden animate-fade-in text-left">
+                <div class="bg-slate-800/80 p-6 rounded-2xl border border-slate-700 shadow-2xl backdrop-blur-sm relative overflow-hidden">
+                     <!-- Decor -->
+                     <div class="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-teal-500 rounded-full blur-3xl opacity-20"></div>
+        
+                     <div class="grid md:grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-slate-400 text-sm font-bold mb-2">How are you feeling?</label>
+                            <div class="relative">
+                                <select id="emotionInput" class="w-full bg-slate-900 text-white border border-slate-700 rounded-lg p-3 appearance-none focus:border-indigo-500 focus:outline-none transition-colors cursor-pointer">
+                                    <option value="Happy">😊 Happy</option>
+                                    <option value="Sad">😢 Sad</option>
+                                    <option value="Angry">😡 Angry</option>
+                                    <option value="Anxious">😰 Anxious</option>
+                                    <option value="Bored">😑 Bored</option>
+                                    <option value="Excited">🤩 Excited</option>
+                                    <option value="Heartbroken">💔 Heartbroken</option>
+                                    <option value="Nostalgic">📼 Nostalgic</option>
+                                    <option value="Motivated">💪 Motivated</option>
+                                    <option value="Tired">😴 Tired</option>
+                                </select>
+                                 <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-slate-400">
+                                    <i class="fa-solid fa-chevron-down text-xs"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                             <label class="block text-slate-400 text-sm font-bold mb-2">Describe the situation (Optional)</label>
+                             <input type="text" id="situationInput" class="w-full bg-slate-900 text-white border border-slate-700 rounded-lg p-3 focus:border-indigo-500 focus:outline-none placeholder-slate-600" placeholder="e.g. Just had a long day at work...">
+                        </div>
+                     </div>
+                     
+                     <button onclick="processMoodSearch()" class="w-full bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-white font-bold py-3 rounded-lg shadow-lg shadow-teal-500/20 transition-all transform hover:-translate-y-0.5 flex justify-center items-center gap-2">
+                        <i class="fa-solid fa-magic"></i> Get Mood Recommendations
+                     </button>
+                </div>
+            </div>
+            
+            <!-- Message Area -->
+            <div id="statusMsg" class="h-6 mt-3 text-sm font-medium text-cyan-400 opacity-0 transition-opacity"></div>
+        </div>
+
+        <!-- Results Section -->
+        <div id="resultsArea" class="hidden">
+            <!-- Source Movie/Context -->
+            <div class="mb-10">
+                <h3 class="text-xl font-semibold text-slate-300 mb-4 flex items-center gap-2" id="resultsTitle">
+                    <i class="fa-solid fa-check-circle text-green-500"></i> I think you mean:
+                </h3>
+                <div id="sourceMovieCard" class="glass p-6 rounded-2xl flex flex-col md:flex-row gap-6 items-start animate-fade-in">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+
+            <!-- Recommendations Grid -->
+            <div>
+                <h3 class="text-xl font-semibold text-slate-300 mb-6 flex items-center gap-2">
+                    <i class="fa-solid fa-star text-yellow-500"></i> AI Recommendations:
+                </h3>
+                <div id="recommendationGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading Spinner -->
+        <div id="loader" class="hidden flex flex-col items-center justify-center py-20">
+            <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500 mb-4"></div>
+            <p class="text-slate-400 animate-pulse">Consulting Gemini & Fetching Posters...</p>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800 bg-slate-950 p-6 text-center text-slate-500 text-sm">
+        <p>&copy; 2024 MovieAI. Powered by Google Gemini API & iTunes.</p>
+    </footer>
+
+    <!-- Custom Modal -->
+    <div id="customModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-[60]">
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-sm w-full mx-4 shadow-2xl transform scale-95 opacity-0 transition-all duration-300" id="modalContent">
+            <h3 class="text-xl font-bold text-white mb-2" id="modalTitle">Notice</h3>
+            <p class="text-slate-300 mb-6" id="modalMessage">Message goes here.</p>
+            <button onclick="closeModal()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg transition-colors">
+                Got it
+            </button>
+        </div>
+    </div>
+
+    <!-- Feature Content Modal -->
+    <div id="featureModal" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden items-center justify-center z-[70] p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl relative overflow-hidden flex flex-col max-h-[90vh]" id="featureContentBox">
+            <div class="p-5 border-b border-slate-800 flex justify-between items-center bg-slate-950/50">
+                <h3 class="text-xl font-bold text-white flex items-center gap-2" id="featureTitle"></h3>
+                <button onclick="closeFeatureModal()" class="text-slate-400 hover:text-white transition-colors w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-800">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <div id="featureBody" class="p-6 overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        const GEMINI_API_KEY = 'AIzaSyBsKQrBiGDg787dVe0VcQ0FQlRA2wDqffA'; 
+        let currentMode = 'movie'; // 'movie', 'actor', 'mood'
+        
+        // --- UI Utilities ---
+        function switchTab(mode) {
+            currentMode = mode;
+            const tabMovie = document.getElementById('tabMovie');
+            const tabActor = document.getElementById('tabActor');
+            const tabMood = document.getElementById('tabMood');
+            
+            const secMovie = document.getElementById('movieSearchSection');
+            const secActor = document.getElementById('actorSearchSection');
+            const secMood = document.getElementById('moodSearchSection');
+            
+            const heading = document.getElementById('mainHeading');
+            const sub = document.getElementById('mainSub');
+
+            // Reset Tabs
+            tabMovie.className = 'tab-inactive px-6 py-2 rounded-full font-semibold transition-all';
+            tabActor.className = 'tab-inactive px-6 py-2 rounded-full font-semibold transition-all';
+            tabMood.className = 'tab-inactive px-6 py-2 rounded-full font-semibold transition-all';
+            
+            // Reset Sections
+            secMovie.classList.add('hidden');
+            secActor.classList.add('hidden');
+            secMood.classList.add('hidden');
+
+            if (mode === 'movie') {
+                tabMovie.className = 'tab-active px-6 py-2 rounded-full font-semibold transition-all';
+                secMovie.classList.remove('hidden');
+                heading.textContent = "What did you watch?";
+                sub.textContent = "Powered by Google Gemini. Handles typos, understands context.";
+            } else if (mode === 'actor') {
+                tabActor.className = 'tab-active px-6 py-2 rounded-full font-semibold transition-all';
+                secActor.classList.remove('hidden');
+                heading.textContent = "Who is your favorite actor?";
+                sub.textContent = "Enter an actor's name to find their best movies and hidden gems.";
+            } else {
+                tabMood.className = 'tab-active px-6 py-2 rounded-full font-semibold transition-all';
+                secMood.classList.remove('hidden');
+                heading.textContent = "How are you feeling?";
+                sub.textContent = "Tell us your mood and situation, and AI will find the perfect match.";
+            }
+        }
+
+        function showModal(title, message) {
+            const modal = document.getElementById('customModal');
+            const content = document.getElementById('modalContent');
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalMessage').textContent = message;
+            
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => {
+                content.classList.remove('scale-95', 'opacity-0');
+                content.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('customModal');
+            const content = document.getElementById('modalContent');
+            content.classList.remove('scale-100', 'opacity-100');
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                modal.classList.remove('flex');
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        function openFeatureModal(title) {
+            const modal = document.getElementById('featureModal');
+            document.getElementById('featureTitle').innerHTML = title;
+            document.getElementById('featureBody').innerHTML = `
+                <div class="flex flex-col items-center justify-center py-10 space-y-4">
+                    <div class="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-indigo-500"></div>
+                    <p class="text-slate-400 animate-pulse">Gemini is thinking...</p>
+                </div>
+            `;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeFeatureModal() {
+            const modal = document.getElementById('featureModal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        function handleEnter(e) {
+            if (e.key === 'Enter') {
+                if(currentMode === 'movie') processSearch();
+                else if(currentMode === 'actor') processActorSearch();
+            }
+        }
+
+        // --- JSONP Helper ---
+        function jsonp(url) {
+            return new Promise((resolve, reject) => {
+                const callbackName = 'jsonp_cb_' + Math.round(100000 * Math.random());
+                window[callbackName] = (data) => {
+                    delete window[callbackName];
+                    document.body.removeChild(script);
+                    resolve(data);
+                };
+
+                const script = document.createElement('script');
+                script.src = `${url}${url.includes('?') ? '&' : '?'}callback=${callbackName}`;
+                script.onerror = () => {
+                    delete window[callbackName];
+                    document.body.removeChild(script);
+                    reject(new Error('JSONP Request Failed'));
+                };
+                document.body.appendChild(script);
+            });
+        }
+
+        // --- Image Fetching (iTunes + Wikipedia) ---
+
+        async function fetchHighResPoster(title, year) {
+            try {
+                // 1. Try iTunes (Great for Movies & Popular TV)
+                const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(title)}&media=all&limit=3`;
+                const data = await jsonp(itunesUrl);
+                
+                if (data.results && data.results.length > 0) {
+                    let match = data.results[0];
+                    if(year) {
+                        const yearMatch = data.results.find(r => r.releaseDate && r.releaseDate.includes(year));
+                        if(yearMatch) match = yearMatch;
+                    }
+                    if (match.artworkUrl100) {
+                        return match.artworkUrl100.replace('100x100bb', '600x600bb'); 
+                    }
+                }
+                
+                // 2. Fallback: Wikipedia
+                const wikiRes = await fetchWikiImage(title);
+                return wikiRes;
+
+            } catch (error) {
+                console.warn("Poster fetch failed for", title, error);
+                return null;
+            }
+        }
+        
+        async function fetchWikiImage(query) {
+             try {
+                const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&origin=*`;
+                const searchRes = await fetch(searchUrl);
+                const searchData = await searchRes.json();
+                if (!searchData.query || !searchData.query.search || searchData.query.search.length === 0) return null;
+                const pageId = searchData.query.search[0].pageid;
+                const imgUrl = `https://en.wikipedia.org/w/api.php?action=query&pageids=${pageId}&prop=pageimages&format=json&pithumbsize=500&origin=*`;
+                const imgRes = await fetch(imgUrl);
+                const imgData = await imgRes.json();
+                const page = imgData.query.pages[pageId];
+                return (page.thumbnail && page.thumbnail.source) ? page.thumbnail.source : null;
+             } catch(e) { return null; }
+        }
+
+        async function updateImages(data) {
+            const updateElement = async (elementId, title, year, isActor = false) => {
+                const imgElement = document.getElementById(elementId);
+                if (!imgElement) return;
+
+                let url = null;
+                if(isActor) {
+                    // For actors, prioritize Wikipedia (it has people faces)
+                    url = await fetchWikiImage(title);
+                } else {
+                    // For movies, prioritize iTunes
+                    url = await fetchHighResPoster(title, year);
+                }
+                
+                if (url) {
+                    const tempImg = new Image();
+                    tempImg.src = url;
+                    tempImg.onload = () => {
+                        imgElement.src = url;
+                        imgElement.classList.add('poster-loaded');
+                    };
+                    tempImg.onerror = () => { imgElement.classList.add('poster-loaded'); };
+                } else {
+                    imgElement.classList.add('poster-loaded'); 
+                }
+            };
+
+            // Update Source (Pass 'true' if it's an actor search)
+            const isActorSearch = (currentMode === 'actor');
+            updateElement('img-source', data.source.title, data.source.year, isActorSearch);
+
+            // Update Recommendations (Always movies)
+            data.recommendations.forEach((rec, index) => {
+                updateElement(`img-rec-${index}`, rec.title, rec.year, false);
+            });
+        }
+
+        // --- Core Gemini Logic ---
+
+        async function processSearch() {
+            const query = document.getElementById('searchInput').value.trim();
+            if (!query) { showModal("Input Required", "Please enter a movie name."); return; }
+
+            executeGeminiRequest(`
+                You are a movie recommendation engine. Input: "${query}".
+                Task: 1. Identify movie. 2. Recommend 4 movies. 3. Return JSON.
+                JSON Schema: {
+                    "source": { "title": "Correct Title", "year": "YYYY", "rating": "Rating/10", "overview": "Plot", "genres": ["Genre"] },
+                    "recommendations": [
+                        { "title": "Rec Title", "year": "YYYY", "rating": "Rating/10", "overview": "Reason", "genres": ["Genre"] },
+                        { "title": "Rec Title", "year": "YYYY", "rating": "Rating/10", "overview": "Reason", "genres": ["Genre"] },
+                        { "title": "Rec Title", "year": "YYYY", "rating": "Rating/10", "overview": "Reason", "genres": ["Genre"] },
+                        { "title": "Rec Title", "year": "YYYY", "rating": "Rating/10", "overview": "Reason", "genres": ["Genre"] }
+                    ]
+                }
+            `);
+        }
+        
+        async function processActorSearch() {
+            const query = document.getElementById('actorInput').value.trim();
+            if (!query) { showModal("Input Required", "Please enter an actor's name."); return; }
+
+            executeGeminiRequest(`
+                You are a movie expert. Input: "${query}".
+                Task:
+                1. Identify the actor.
+                2. Recommend 4 distinct movies starring them (mix of hits and acclaimed roles).
+                3. Return JSON. 'source' should describe the actor.
+                JSON Schema:
+                {
+                    "source": { "title": "Actor Name", "year": "Actor", "rating": "N/A", "overview": "Brief bio/style.", "genres": ["Actor"], "is_concept": false },
+                    "recommendations": [
+                        { "title": "Movie Title", "year": "YYYY", "rating": "Rating/10", "overview": "Role description", "genres": ["Genre"] },
+                        { "title": "Movie Title", "year": "YYYY", "rating": "Rating/10", "overview": "Role description", "genres": ["Genre"] },
+                        { "title": "Movie Title", "year": "YYYY", "rating": "Rating/10", "overview": "Role description", "genres": ["Genre"] },
+                        { "title": "Movie Title", "year": "YYYY", "rating": "Rating/10", "overview": "Role description", "genres": ["Genre"] }
+                    ]
+                }
+            `, true); // treat like mood/concept for UI purposes? No, keep standard flow but mark source as actor
+        }
+
+        async function processMoodSearch() {
+            const emotion = document.getElementById('emotionInput').value;
+            const situation = document.getElementById('situationInput').value.trim() || "No specific situation.";
+            
+            executeGeminiRequest(`
+                User Emotion: ${emotion}. Situation: ${situation}.
+                Task: Analyze mood, recommend 4 movies. Return JSON.
+                JSON Schema: {
+                    "source": { "title": "Mood: ${emotion}", "year": "Now", "rating": "N/A", "overview": "Analysis.", "genres": ["${emotion}"], "is_concept": true },
+                    "recommendations": [
+                        { "title": "Rec Title", "year": "YYYY", "rating": "Rating/10", "overview": "Why this fits", "genres": ["Genre"] },
+                        { "title": "Rec Title", "year": "YYYY", "rating": "Rating/10", "overview": "Why this fits", "genres": ["Genre"] },
+                        { "title": "Rec Title", "year": "YYYY", "rating": "Rating/10", "overview": "Why this fits", "genres": ["Genre"] },
+                        { "title": "Rec Title", "year": "YYYY", "rating": "Rating/10", "overview": "Why this fits", "genres": ["Genre"] }
+                    ]
+                }
+            `);
+        }
+
+        async function executeGeminiRequest(prompt) {
+            const loader = document.getElementById('loader');
+            const resultsArea = document.getElementById('resultsArea');
+            const statusMsg = document.getElementById('statusMsg');
+            const resultsTitle = document.getElementById('resultsTitle');
+
+            loader.classList.remove('hidden');
+            resultsArea.classList.add('hidden');
+            statusMsg.style.opacity = '0';
+
+            try {
+                const data = await callGeminiAPI(prompt);
+                
+                // Update UI based on mode
+                if (currentMode === 'mood') {
+                    resultsTitle.innerHTML = `<i class="fa-solid fa-brain text-teal-500"></i> Mood Analysis:`;
+                    statusMsg.innerHTML = `<i class="fa-solid fa-face-smile"></i> Mood Analyzed.`;
+                } else if (currentMode === 'actor') {
+                    resultsTitle.innerHTML = `<i class="fa-solid fa-user-check text-blue-500"></i> Actor Identified:`;
+                    statusMsg.innerHTML = `<i class="fa-solid fa-robot"></i> Found: <strong>${data.source.title}</strong>`;
+                } else {
+                    resultsTitle.innerHTML = `<i class="fa-solid fa-check-circle text-green-500"></i> I think you mean:`;
+                    statusMsg.innerHTML = `<i class="fa-solid fa-robot"></i> Found: <strong>${data.source.title}</strong>`;
+                }
+
+                renderResults(data);
+                statusMsg.style.opacity = '1';
+                updateImages(data);
+                
+            } catch (error) {
+                console.error(error);
+                showModal("AI Error", "Failed to connect. Please check your network.");
+            } finally {
+                loader.classList.add('hidden');
+                resultsArea.classList.remove('hidden');
+            }
+        }
+
+        async function callGeminiAPI(promptText) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${GEMINI_API_KEY}`;
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts: [{ text: promptText }] }] })
+            });
+            if (!response.ok) throw new Error(`API Error: ${response.status}`);
+            const result = await response.json();
+            const rawText = result.candidates[0].content.parts[0].text;
+            return JSON.parse(rawText.replace(/```json/g, '').replace(/```/g, '').trim());
+        }
+
+        // --- Rendering Logic ---
+
+        function getPlaceholderImage(title) {
+            const encodedTitle = encodeURIComponent(title);
+            return `https://placehold.co/400x600/1e293b/ffffff?text=${encodedTitle}`;
+        }
+
+        function renderResults(data) {
+            const sourceContainer = document.getElementById('sourceMovieCard');
+            const grid = document.getElementById('recommendationGrid');
+            const source = data.source;
+            const safeTitle = source.title.replace(/'/g, "\\'"); 
+            
+            // Only show Sequel/Trivia buttons for Movies (Mode: movie)
+            const showActionButtons = (currentMode === 'movie');
+
+            const sourceImgSrc = source.is_concept ? getPlaceholderImage(source.title) : getPlaceholderImage(source.title);
+
+            sourceContainer.innerHTML = `
+                <div class="w-full md:w-64 flex-shrink-0 bg-slate-800 rounded-lg shadow-lg overflow-hidden relative img-placeholder-bg aspect-[2/3]">
+                    <img id="img-source" src="${sourceImgSrc}" alt="${source.title}" class="w-full h-full object-cover absolute inset-0 poster-img">
+                </div>
+                <div class="flex-1">
+                    <h2 class="text-3xl font-bold text-white mb-2">${source.title} <span class="text-slate-500 text-xl font-normal">(${source.year})</span></h2>
+                    <div class="flex flex-wrap gap-2 mb-4">
+                        <span class="bg-indigo-600/20 text-indigo-300 text-xs px-2 py-1 rounded border border-indigo-500/30">
+                            ${currentMode === 'mood' ? 'Mood' : (currentMode === 'actor' ? 'Actor Bio' : 'Movie')}
+                        </span>
+                        <span class="bg-slate-700 text-slate-300 text-xs px-2 py-1 rounded"><i class="fa-solid fa-star text-yellow-500 mr-1"></i>${source.rating}</span>
+                        ${source.genres.map(g => `<span class="bg-slate-800 text-slate-400 text-xs px-2 py-1 rounded border border-slate-700">${g}</span>`).join('')}
+                    </div>
+                    <p class="text-slate-300 leading-relaxed italic border-l-4 border-indigo-500 pl-4 bg-indigo-500/5 py-2 pr-2 rounded-r">
+                        "${source.overview}"
+                    </p>
+                    ${showActionButtons ? `
+                    <div class="flex flex-wrap gap-3 mt-6 pt-4 border-t border-slate-700/50">
+                        <button onclick="generateSequel('${safeTitle}')" class="btn-gradient-purple text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-all shadow-lg hover:shadow-purple-500/25 flex items-center gap-2 transform hover:-translate-y-0.5">
+                            <i class="fa-solid fa-film"></i> ✨ Dream Sequel
+                        </button>
+                        <button onclick="generateTrivia('${safeTitle}')" class="btn-gradient-teal text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition-all shadow-lg hover:shadow-teal-500/25 flex items-center gap-2 transform hover:-translate-y-0.5">
+                            <i class="fa-solid fa-question"></i> 🧠 Trivia Quiz
+                        </button>
+                    </div>` : ''}
+                </div>
+            `;
+
+            grid.innerHTML = '';
+            data.recommendations.forEach((movie, index) => {
+                const card = document.createElement('div');
+                card.className = 'movie-card bg-slate-800 rounded-xl overflow-hidden border border-slate-700 shadow-lg flex flex-col h-full opacity-0 animate-fade-in-up';
+                card.style.animationDelay = `${index * 100}ms`;
+                card.style.animationFillMode = 'forwards';
+                
+                card.innerHTML = `
+                    <div class="relative w-full bg-slate-900 group img-placeholder-bg aspect-[2/3]">
+                        <img id="img-rec-${index}" src="${getPlaceholderImage(movie.title)}" class="w-full h-full object-cover absolute inset-0 transform group-hover:scale-105 transition duration-500 poster-img" alt="${movie.title}">
+                        <div class="absolute top-2 right-2 bg-black/70 backdrop-blur-sm text-yellow-400 text-xs font-bold px-2 py-1 rounded-full flex items-center gap-1">
+                            <i class="fa-solid fa-star"></i> ${movie.rating}
+                        </div>
+                    </div>
+                    <div class="p-4 flex flex-col flex-grow">
+                        <h4 class="font-bold text-lg text-white mb-1 leading-tight">${movie.title} <span class="text-slate-500 text-sm font-normal">(${movie.year})</span></h4>
+                        <div class="flex flex-wrap gap-1 mb-3">
+                             ${movie.genres.slice(0,2).map(g => `<span class="text-[10px] bg-slate-700 px-1.5 py-0.5 rounded text-slate-400">${g}</span>`).join('')}
+                        </div>
+                        <p class="text-slate-400 text-sm line-clamp-3 mb-4 flex-grow border-t border-slate-700/50 pt-2 mt-1">
+                            <i class="fa-solid fa-quote-left text-slate-600 mr-1"></i>${movie.overview}
+                        </p>
+                        <button class="w-full mt-auto bg-slate-700 hover:bg-slate-600 text-white text-sm py-2 rounded transition-colors" 
+                            onclick="switchTab('movie'); document.getElementById('searchInput').value = '${movie.title.replace(/'/g, "\\'")}'; processSearch();">
+                            Find Similar
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+        
+        async function generateSequel(title) {
+            openFeatureModal(`<i class="fa-solid fa-film text-purple-400"></i> &nbsp; Dreaming Sequel: ${title}`);
+            try {
+                const prompt = `User wants a sequel to "${title}". Task: Invent title and synopsis. Return JSON: { "sequelTitle": "String", "synopsis": "String" }`;
+                const data = await callGeminiAPI(prompt);
+                document.getElementById('featureBody').innerHTML = `<div class="space-y-6 animate-fade-in"><div class="bg-gradient-to-r from-purple-900/50 to-indigo-900/50 p-6 rounded-xl border border-purple-500/30 text-center shadow-lg"><h2 class="text-3xl font-extrabold text-white mb-2 bg-clip-text text-transparent bg-gradient-to-r from-white to-purple-200">${data.sequelTitle}</h2></div><div class="bg-slate-800/50 p-5 rounded-xl border border-slate-700"><p class="text-lg text-slate-300 leading-relaxed italic"><i class="fa-solid fa-quote-left text-slate-600 mr-2"></i>${data.synopsis}</p></div><div class="flex justify-center"><button onclick="closeFeatureModal()" class="text-slate-400 hover:text-white text-sm hover:underline">Close</button></div></div>`;
+            } catch (e) { document.getElementById('featureBody').innerHTML = `<p class="text-red-400 text-center">Failed to dream up a sequel.</p>`; }
+        }
+
+        async function generateTrivia(title) {
+            openFeatureModal(`<i class="fa-solid fa-question text-teal-400"></i> &nbsp; Trivia: ${title}`);
+            try {
+                const prompt = `Generate trivia for "${title}". Return JSON: { "question": "String", "options": ["A", "B", "C", "D"], "correctAnswer": "Exact Text" }`;
+                const data = await callGeminiAPI(prompt);
+                window.currentTriviaAnswer = data.correctAnswer;
+                let optionsHtml = '';
+                data.options.forEach(opt => {
+                    const safeOpt = opt.replace(/'/g, "\\'");
+                    optionsHtml += `<button onclick="checkTriviaAnswer(this, '${safeOpt}')" class="w-full text-left p-4 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700 hover:border-indigo-500 transition-all group relative"><span class="font-medium text-slate-200 group-hover:text-white">${opt}</span><div class="result-icon absolute right-4 top-1/2 -translate-y-1/2 text-lg"></div></button>`;
+                });
+                document.getElementById('featureBody').innerHTML = `<div class="space-y-6 animate-fade-in"><div class="bg-slate-800/50 p-5 rounded-xl border-l-4 border-teal-500"><h3 class="text-xl font-bold text-white leading-snug">${data.question}</h3></div><div class="grid gap-3">${optionsHtml}</div><div id="triviaFeedback" class="text-center h-6 font-bold"></div></div>`;
+            } catch (e) { document.getElementById('featureBody').innerHTML = `<p class="text-red-400 text-center">Failed to generate trivia.</p>`; }
+        }
+        
+        function checkTriviaAnswer(btn, selectedValue) {
+            const parent = btn.parentElement;
+            parent.querySelectorAll('button').forEach(b => b.disabled = true);
+            const isCorrect = selectedValue === window.currentTriviaAnswer;
+            const feedback = document.getElementById('triviaFeedback');
+            if (isCorrect) {
+                btn.classList.add('bg-green-900/50', 'border-green-500');
+                btn.querySelector('.result-icon').innerHTML = '<i class="fa-solid fa-check text-green-400"></i>';
+                feedback.innerHTML = '<span class="text-green-400">Correct! Great job!</span>';
+            } else {
+                btn.classList.add('bg-red-900/50', 'border-red-500');
+                btn.querySelector('.result-icon').innerHTML = '<i class="fa-solid fa-xmark text-red-400"></i>';
+                feedback.innerHTML = `<span class="text-red-400">Wrong! The answer was: ${window.currentTriviaAnswer}</span>`;
+            }
+        }
+    </script>
+    <style>
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in-up { animation: fadeInUp 0.6s ease-out; }
+        .animate-fade-in { animation: fadeInUp 0.6s ease-out; }
+    </style>
+</body>
+</html>
